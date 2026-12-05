@@ -23,3 +23,16 @@ The classes under com.cake.struts.compat.sable are inert stubs written for this 
 They reproduce only the method signatures Strut Your Stuff calls and contain no code
 from Sable Companion (dev.ryanhcode.sable); the real mod is declared incompatible in
 fabric.mod.json.
+
+Icon
+
+The mod icon, assets/struts/icon.png, was rendered for this port from the girder
+strut item model of Create: Bits 'n' Bobs by Cake, Kipti, NormalGuy, Astral and
+Spydnel (AzTech Modding, https://github.com/Aztech-Modding/Create-Bits-n-Bobs),
+which declares the MIT License. It shows Create's girder texture
+(assets/create/textures/block/girder.png) and Bits 'n' Bobs' girder attachment
+texture, which is edited from Create's girder texture. Create's assets are All
+Rights Reserved by The Create Team / The Creators of Create, so neither Strut Your
+Stuff's nor Bits 'n' Bobs' MIT grant covers the parts of the icon that come from
+Create's textures; they stay under Create's terms. The background and the white
+outline are this port's own.
