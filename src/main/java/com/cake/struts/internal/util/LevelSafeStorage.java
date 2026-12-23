@@ -15,7 +15,7 @@ public class LevelSafeStorage<T> {
     public static final List<LevelSafeStorage<?>> ALL_STORAGES = new CopyOnWriteArrayList<>();
     private final Supplier<T> storageFactory;
     private final Function<Level, T> levelAwareStorageFactory;
-    private final Map<ResourceKey<Level>, T> storageByLevel;
+    private final Map<LevelKey, T> storageByLevel;
 
     public LevelSafeStorage(final Supplier<T> storageFactory) {
         ALL_STORAGES.add(this);
@@ -32,8 +32,7 @@ public class LevelSafeStorage<T> {
     }
 
     public T getForLevel(final Level level) {
-        final ResourceKey<Level> key = level.dimension();
-        return storageByLevel.computeIfAbsent(key, ignored -> {
+        return storageByLevel.computeIfAbsent(LevelKey.of(level), ignored -> {
             if (levelAwareStorageFactory != null) {
                 return levelAwareStorageFactory.apply(level);
             }
@@ -42,12 +41,19 @@ public class LevelSafeStorage<T> {
     }
 
     public void clearForLevel(final Level level) {
-        storageByLevel.remove(level.dimension());
+        storageByLevel.remove(LevelKey.of(level));
     }
 
     public static void clearAll(final Level level) {
         for (final LevelSafeStorage<?> storage : ALL_STORAGES) {
             storage.clearForLevel(level);
+        }
+    }
+
+    private record LevelKey(ResourceKey<Level> dimension, boolean clientSide) {
+
+        static LevelKey of(final Level level) {
+            return new LevelKey(level.dimension(), level.isClientSide());
         }
     }
 }
