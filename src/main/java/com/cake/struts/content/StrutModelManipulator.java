@@ -37,6 +37,7 @@ public class StrutModelManipulator {
 
     private static final Map<StrutModelType, StrutSegmentMesh> segmentMeshes = new HashMap<>();
     private static final Map<Identifier, PartialModel> segmentModels = new HashMap<>();
+    private static int meshGeneration;
 
     public static void prepareSegmentModels() {
         for (final Block block : BuiltInRegistries.BLOCK) {
@@ -152,6 +153,11 @@ public class StrutModelManipulator {
 
     public static void invalidateMeshes() {
         segmentMeshes.clear();
+        meshGeneration++;
+    }
+
+    public static int getMeshGeneration() {
+        return meshGeneration;
     }
 
 }

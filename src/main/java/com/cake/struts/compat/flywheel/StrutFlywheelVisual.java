@@ -94,10 +94,6 @@ public class StrutFlywheelVisual extends AbstractBlockEntityVisual<StrutBlockEnt
     }
 
     private @NotNull List<StrutQuad> resolveQuads(final @NotNull StrutBlock strutBlock) {
-        final List<StrutQuad> quadCache = this.blockEntity.connectionQuadCache;
-        if (quadCache != null) {
-            return quadCache;
-        }
         return StrutModelBuilder.buildConnectionQuads(
                 this.level, this.pos, this.blockState,
                 this.blockEntity, strutBlock.getModelType()

@@ -3,6 +3,7 @@ package com.cake.struts.content.block;
 import com.cake.struts.compat.flywheel.StrutsFlywheelCompatLoader;
 import com.cake.struts.content.DiffuseHelper;
 import com.cake.struts.content.StrutModelBuilder;
+import com.cake.struts.content.StrutModelManipulator;
 import com.cake.struts.content.geometry.StrutVertex;
 import com.cake.struts.content.mesh.StrutQuad;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -52,7 +53,8 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
         if (StrutsFlywheelCompatLoader.supportsVisualization(level)) {
             return;
         }
-        if (blockEntity.connectionQuadCache == null) {
+        final int meshGeneration = StrutModelManipulator.getMeshGeneration();
+        if (blockEntity.connectionQuadCache == null || blockEntity.connectionQuadGeneration != meshGeneration) {
             blockEntity.connectionQuadCache = StrutModelBuilder.buildConnectionQuads(
                     level,
                     blockEntity.getBlockPos(),
@@ -60,6 +62,7 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
                     blockEntity,
                     strutBlock.getModelType()
             );
+            blockEntity.connectionQuadGeneration = meshGeneration;
         }
         if (blockEntity.connectionQuadCache.isEmpty()) {
             return;

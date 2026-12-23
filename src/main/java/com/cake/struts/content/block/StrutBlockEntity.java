@@ -59,6 +59,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
     private final Set<BlockPos> tensionedOffsets = new HashSet<>();
     private final Set<BlockPos> awaitedOffsets = new HashSet<>();
     public List<StrutQuad> connectionQuadCache;
+    public int connectionQuadGeneration;
 
     protected boolean checkNextTick = true;
     private boolean loaded;
