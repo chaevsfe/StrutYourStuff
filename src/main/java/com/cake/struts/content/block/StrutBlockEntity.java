@@ -43,6 +43,8 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             Identifier.fromNamespaceAndPath("struts", "block/girder_strut/girder_strut_segment"),
             Identifier.fromNamespaceAndPath("struts", "block/industrial_iron_block")
     );
+    private static final int PEER_CHECK_INTERVAL = 20;
+    private static final int PEER_WAIT_LIMIT = 60 * 60 * 20;
 
     /**
      * Set on the client during startup to receive connection-change notifications.
@@ -55,10 +57,12 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
     private final Set<GirderConnectionNode> registeredConnections = new HashSet<>();
     private final Set<BlockPos> unresolvedLegacyConnections = new HashSet<>();
     private final Set<BlockPos> tensionedOffsets = new HashSet<>();
+    private final Set<BlockPos> awaitedOffsets = new HashSet<>();
     public List<StrutQuad> connectionQuadCache;
 
     protected boolean checkNextTick = true;
     private boolean loaded;
+    private int peerWaitTicks;
 
     public StrutBlockEntity(final BlockEntityType<? extends StrutBlockEntity> type,
                             final BlockPos pos,
@@ -72,14 +76,20 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             this.loaded = true;
             this.onLoaded();
         }
-        if (this.checkNextTick && !this.level.isClientSide()) {
+        if (this.level.isClientSide()) return;
+        this.tickPeerWait();
+        if (this.checkNextTick) {
             this.checkNextTick = false;
             final List<BlockPos> invalidPeers = new ArrayList<>();
             for (final GirderConnectionNode conn : List.copyOf(this.connections)) {
                 final BlockPos other = conn.absoluteFrom(this.getBlockPos());
                 if (!this.level.isLoaded(other)) continue;
-                if (this.level.getBlockEntity(other) instanceof final StrutBlockEntity otherBE
-                        && otherBE.connections.stream().anyMatch(c -> c.absoluteFrom(other).equals(this.getBlockPos()))) {
+                if (this.level.getBlockEntity(other) instanceof final StrutBlockEntity otherBE) {
+                    this.awaitedOffsets.remove(conn.relativeOffset());
+                    if (otherBE.connections.stream().anyMatch(c -> c.absoluteFrom(other).equals(this.getBlockPos()))) {
+                        continue;
+                    }
+                } else if (this.awaitedOffsets.contains(conn.relativeOffset())) {
                     continue;
                 }
                 invalidPeers.add(other);
@@ -88,6 +98,17 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
                 this.detachConnection(other);
             }
             this.removeIfEmpty();
+        }
+    }
+
+    private void tickPeerWait() {
+        if (this.awaitedOffsets.isEmpty()) return;
+        this.peerWaitTicks++;
+        if (this.peerWaitTicks >= PEER_WAIT_LIMIT) {
+            this.awaitedOffsets.clear();
+        }
+        if (this.peerWaitTicks % PEER_CHECK_INTERVAL == 0) {
+            this.checkNextTick = true;
         }
     }
 
@@ -133,7 +154,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
                     final BlockPos other = data.absoluteFrom(this.getBlockPos());
                     if (!this.level.isLoaded(other)) continue;
                     if (this.level.getBlockEntity(other) instanceof final StrutBlockEntity otherBE) {
-                        otherBE.recheckNextTick();
+                        otherBE.recheckNextTick(this.getBlockPos());
                     }
                 }
 
@@ -186,6 +207,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         }
         if (toRemove != null && this.connections.remove(toRemove)) {
             this.tensionedOffsets.remove(relative);
+            this.awaitedOffsets.remove(relative);
             if (this.level != null && !this.level.isClientSide() && this.registeredConnections.remove(toRemove)) {
                 GirderStrutStructureShapes.unregisterConnection(this.level, this.getBlockPos(), pos);
             }
@@ -325,6 +347,11 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             this.tensionedOffsets.add(new BlockPos(ct.getIntOr("X", 0), ct.getIntOr("Y", 0), ct.getIntOr("Z", 0)));
         }
         this.connectionQuadCache = null;
+        this.awaitedOffsets.clear();
+        if (this.level != null && !this.level.isClientSide()) {
+            this.connections.forEach(conn -> this.awaitedOffsets.add(conn.relativeOffset()));
+            this.peerWaitTicks = 0;
+        }
         if (this.level != null && this.level.isClientSide()) {
             this.syncStructureShapes();
             StrutsFlywheelCompatLoader.queueUpdate(this);
@@ -453,9 +480,11 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         this.connections.clear();
         this.unresolvedLegacyConnections.clear();
         this.connections.addAll(transformedConnections);
+        this.awaitedOffsets.clear();
     }
 
-    public void recheckNextTick() {
+    public void recheckNextTick(final BlockPos removedPeer) {
+        this.awaitedOffsets.remove(removedPeer.subtract(this.getBlockPos()));
         this.checkNextTick = true;
     }
 }
