@@ -477,10 +477,16 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
                         transform.rotateFacing(conn.peerFacing())
                 ))
                 .toList();
+        final List<BlockPos> transformedTension = this.tensionedOffsets.stream()
+                .map(offset -> transform.applyWithoutOffset(offset))
+                .toList();
         this.connections.clear();
         this.unresolvedLegacyConnections.clear();
         this.connections.addAll(transformedConnections);
+        this.tensionedOffsets.clear();
+        this.tensionedOffsets.addAll(transformedTension);
         this.awaitedOffsets.clear();
+        this.connectionQuadCache = null;
     }
 
     public void recheckNextTick(final BlockPos removedPeer) {
