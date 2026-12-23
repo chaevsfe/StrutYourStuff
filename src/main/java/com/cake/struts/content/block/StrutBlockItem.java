@@ -268,6 +268,7 @@ public class StrutBlockItem extends BlockItem {
             return;
         }
 
+        final ItemStack reference = heldStack.copy();
         int remaining = amount;
         remaining -= drainStack(heldStack, remaining);
 
@@ -277,7 +278,7 @@ public class StrutBlockItem extends BlockItem {
             if (slotStack == heldStack) {
                 continue;
             }
-            if (!isMatchingStrut(slotStack, heldStack)) {
+            if (!isMatchingStrut(slotStack, reference)) {
                 continue;
             }
             remaining -= drainStack(slotStack, remaining);
