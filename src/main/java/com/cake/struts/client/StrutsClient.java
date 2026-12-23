@@ -69,7 +69,10 @@ public final class StrutsClient {
                 LevelSafeStorage.clearAll(level);
             }
         });
-        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> StrutInteractionHandler.clearSelection());
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
+            StrutInteractionHandler.clearSelection();
+            LevelSafeStorage.clearAll(level);
+        });
 
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
             Microliner.get().render(context);
