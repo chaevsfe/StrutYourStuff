@@ -1,12 +1,10 @@
 package com.cake.struts.content.structure;
 
 import com.cake.struts.content.StrutModelType;
-import com.cake.struts.internal.util.ChunkedMap;
 import com.cake.struts.internal.util.LevelSafeStorage;
 import com.cake.struts.registry.StrutBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,9 +18,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -82,6 +78,10 @@ public class GirderStrutStructureShapes {
     }
 
     public static boolean placeStructureBlockIfPossible(final Level level, final BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return false;
+        }
+
         final BlockState currentState = level.getBlockState(pos);
         if (currentState.getBlock() == StrutBlocks.GIRDER_STRUT_STRUCTURE) {
             return true;
@@ -101,79 +101,41 @@ public class GirderStrutStructureShapes {
     }
 
     private static class ShapeRegistry {
-        private final ChunkedMap<GirderStrutConnectionShape> connectionsByChunk;
-        private final Map<ConnectionKey, GirderStrutConnectionShape> connectionsByKey = new HashMap<>();
+        private final Map<ConnectionKey, BlockyStrutLineGeometry> connectionsByKey = new HashMap<>();
         private final Map<BlockPos, PositionData> shapesByPosition = new HashMap<>();
         private final Set<BlockPos> queuedRestores = new LinkedHashSet<>();
 
-        private ShapeRegistry(final Level level) {
-            this.connectionsByChunk = new ChunkedMap<>(level) {
-                @Override
-                protected void onChunkEvicted(final ChunkPos chunk, final List<GirderStrutConnectionShape> evictedObjects) {
-                    for (final GirderStrutConnectionShape connectionShape : evictedObjects) {
-                        for (final BlockPos position : connectionShape.geometry().getPositions()) {
-                            if (new ChunkPos(net.minecraft.core.SectionPos.blockToSectionCoord(position.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(position.getZ())).equals(chunk)) {
-                                final PositionData positionData = ShapeRegistry.this.shapesByPosition.get(position);
-                                if (positionData != null) {
-                                    positionData.remove(connectionShape.key());
-                                    if (positionData.perConnectionShapes.isEmpty()) {
-                                        ShapeRegistry.this.shapesByPosition.remove(position);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            };
-        }
-
         void registerConnection(final Level level, final BlockPos from, final Direction fromFacing, final BlockPos to, final Direction toFacing, final StrutModelType modelType) {
             final ConnectionKey key = new ConnectionKey(from, to);
-            if (this.connectionsByKey.containsKey(key)) {
-                return;
-            }
-
-            final BlockyStrutLineGeometry geometry = new BlockyStrutLineGeometry(from, fromFacing, to, toFacing,
-                    modelType.shapeSizeXPixels(), modelType.shapeSizeYPixels(), modelType.voxelShapeResolutionPixels());
-            final Set<ChunkPos> chunks = new HashSet<>();
-            for (final BlockPos pos : geometry.getPositions()) {
-                chunks.add(new ChunkPos(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ())));
-            }
-            final GirderStrutConnectionShape shapeObj = new GirderStrutConnectionShape(key, geometry, chunks.toArray(new ChunkPos[0]));
-            this.connectionsByKey.put(key, shapeObj);
-            this.connectionsByChunk.add(shapeObj);
+            final BlockyStrutLineGeometry geometry = this.connectionsByKey.computeIfAbsent(key, $ -> new BlockyStrutLineGeometry(from, fromFacing, to, toFacing,
+                    modelType.shapeSizeXPixels(), modelType.shapeSizeYPixels(), modelType.voxelShapeResolutionPixels()));
 
             for (final BlockPos pos : geometry.getPositions()) {
-                if (!level.isLoaded(pos)) continue;
+                final PositionData known = this.shapesByPosition.get(pos);
+                if (known == null || !known.perConnectionShapes.containsKey(key)) {
+                    final VoxelShape shape = geometry.getShapeForPosition(pos);
+                    if (shape.isEmpty()) continue;
 
-                final VoxelShape shape = geometry.getShapeForPosition(pos);
-                if (shape.isEmpty()) continue;
+                    this.shapesByPosition.computeIfAbsent(pos, $ -> new PositionData()).add(key, shape);
+                }
 
-                final PositionData pd = this.shapesByPosition.computeIfAbsent(pos, $ -> new PositionData());
-                final boolean wasEmpty = pd.perConnectionShapes.isEmpty();
-                pd.add(key, shape);
-
-                if (!pos.equals(from) && !pos.equals(to) && wasEmpty && !level.isClientSide()) {
+                if (!pos.equals(from) && !pos.equals(to) && !level.isClientSide()) {
                     placeStructureBlockIfPossible(level, pos);
                 }
             }
         }
 
         void unregisterConnection(final Level level, final ConnectionKey key) {
-            final GirderStrutConnectionShape found = this.connectionsByKey.remove(key);
-            if (found == null) return;
+            final BlockyStrutLineGeometry geometry = this.connectionsByKey.remove(key);
+            if (geometry == null) return;
 
-            this.connectionsByChunk.remove(found);
-
-            for (final BlockPos pos : found.geometry().getPositions()) {
+            for (final BlockPos pos : geometry.getPositions()) {
                 final PositionData pd = this.shapesByPosition.get(pos);
                 if (pd != null) {
                     pd.remove(key);
                     if (pd.perConnectionShapes.isEmpty()) {
-                        if (!level.isLoaded(pos)) continue;
-
                         this.shapesByPosition.remove(pos);
-                        if (!level.isClientSide() && level.getBlockState(pos).getBlock() == StrutBlocks.GIRDER_STRUT_STRUCTURE) {
+                        if (!level.isClientSide() && level.isLoaded(pos) && level.getBlockState(pos).getBlock() == StrutBlocks.GIRDER_STRUT_STRUCTURE) {
                             level.removeBlock(pos, false);
                         }
                     }
@@ -217,12 +179,12 @@ public class GirderStrutStructureShapes {
 
             final Set<BlockPos> structurePositions = new LinkedHashSet<>();
             for (final ConnectionKey key : positionData.perConnectionShapes.keySet()) {
-                final GirderStrutConnectionShape connectionShape = this.connectionsByKey.get(key);
-                if (connectionShape == null) {
+                final BlockyStrutLineGeometry geometry = this.connectionsByKey.get(key);
+                if (geometry == null) {
                     continue;
                 }
 
-                for (final BlockPos connectionPos : connectionShape.geometry().getPositions()) {
+                for (final BlockPos connectionPos : geometry.getPositions()) {
                     if (!connectionPos.equals(key.a())
                             && !connectionPos.equals(key.b())
                             && this.shapesByPosition.containsKey(connectionPos)) {

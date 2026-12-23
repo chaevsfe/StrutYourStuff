@@ -8,9 +8,7 @@ import com.cake.struts.content.StrutPlacementEffects;
 import com.cake.struts.content.block.StrutBlockEntity;
 import com.cake.struts.content.shape.StrutInteractionHandler;
 import com.cake.struts.internal.microliner.Microliner;
-import com.cake.struts.internal.util.ChunkedMap;
 import com.cake.struts.internal.util.LevelSafeStorage;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -69,11 +67,9 @@ public final class StrutsClient {
             final net.minecraft.client.multiplayer.ClientLevel level = client.level;
             if (level != null) {
                 LevelSafeStorage.clearAll(level);
-                ChunkedMap.unbindAll(level);
             }
         });
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> StrutInteractionHandler.clearSelection());
-        ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkedMap.evictChunk(level, chunk.getPos()));
 
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
             Microliner.get().render(context);
