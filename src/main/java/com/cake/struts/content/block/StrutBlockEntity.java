@@ -474,7 +474,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         final List<GirderConnectionNode> transformedConnections = this.connections.stream()
                 .map(conn -> new GirderConnectionNode(
                         transform.applyWithoutOffset(conn.relativeOffset()),
-                        transform.rotateFacing(conn.peerFacing())
+                        transform.rotateFacing(transform.mirrorFacing(conn.peerFacing()))
                 ))
                 .toList();
         final List<BlockPos> transformedTension = this.tensionedOffsets.stream()
