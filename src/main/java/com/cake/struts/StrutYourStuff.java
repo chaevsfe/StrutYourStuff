@@ -1,12 +1,10 @@
 package com.cake.struts;
 
 import com.cake.struts.content.structure.GirderStrutStructureShapes;
-import com.cake.struts.internal.util.ChunkedMap;
 import com.cake.struts.internal.util.LevelSafeStorage;
 import com.cake.struts.network.StrutPackets;
 import com.cake.struts.registry.StrutBlocks;
 import com.cake.struts.registry.StrutDataComponents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -34,11 +32,7 @@ public final class StrutYourStuff {
     }
 
     private static void registerServerEvents() {
-        ServerLevelEvents.UNLOAD.register((server, level) -> {
-            LevelSafeStorage.clearAll(level);
-            ChunkedMap.unbindAll(level);
-        });
-        ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkedMap.evictChunk(level, chunk.getPos()));
+        ServerLevelEvents.UNLOAD.register((server, level) -> LevelSafeStorage.clearAll(level));
         ServerTickEvents.END_LEVEL_TICK.register(GirderStrutStructureShapes::flushQueuedRestores);
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> {
             if (level.isClientSide()) {
