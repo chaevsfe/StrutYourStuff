@@ -7,6 +7,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -91,6 +92,8 @@ public class StrutBlockItem extends BlockItem {
                 if (result == ConnectionResult.INVALID) {
                     stack.remove(StrutDataComponents.GIRDER_STRUT_FROM);
                     stack.remove(StrutDataComponents.GIRDER_STRUT_FROM_FACE);
+                } else {
+                    resendHeldStack(context);
                 }
                 return InteractionResult.FAIL;
             }
@@ -311,6 +314,14 @@ public class StrutBlockItem extends BlockItem {
 
     private boolean isMatchingStrut(final ItemStack candidate, final ItemStack reference) {
         return !candidate.isEmpty() && candidate.getItem() == reference.getItem();
+    }
+
+    private void resendHeldStack(final UseOnContext context) {
+        if (context.getPlayer() instanceof final ServerPlayer serverPlayer) {
+            final Inventory inventory = serverPlayer.getInventory();
+            final int slot = context.getHand() == InteractionHand.OFF_HAND ? Inventory.SLOT_OFFHAND : inventory.getSelectedSlot();
+            serverPlayer.connection.send(inventory.createInventoryUpdatePacket(slot));
+        }
     }
 
     private void notifyMissingAnchors(final Player player, final int missing) {
