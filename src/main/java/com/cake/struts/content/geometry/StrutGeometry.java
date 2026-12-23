@@ -166,7 +166,7 @@ public class StrutGeometry {
         if (avgNormal.lengthSquared() > EPSILON) {
             avgNormal.normalize();
             face = Math.abs(avgNormal.y) > EPSILON ? avgNormal.y < 0 ? Direction.DOWN : Direction.UP :
-                    Direction.getNearest((int) Math.round(avgNormal.x * 1024f), (int) Math.round(avgNormal.y * 1024f), (int) Math.round(avgNormal.z * 1024f), Direction.UP);
+                    Direction.getApproximateNearest(avgNormal.x, avgNormal.y, avgNormal.z);
         }
 
         return new StrutQuad(vertexData, sprite, face, tintIndex, shade);
