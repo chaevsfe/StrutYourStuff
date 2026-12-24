@@ -82,14 +82,13 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         if (this.checkNextTick) {
             this.checkNextTick = false;
             final List<BlockPos> invalidPeers = new ArrayList<>();
+            boolean joined = false;
             for (final GirderConnectionNode conn : List.copyOf(this.connections)) {
                 final BlockPos other = conn.absoluteFrom(this.getBlockPos());
                 if (!this.level.isLoaded(other)) continue;
                 if (this.level.getBlockEntity(other) instanceof final StrutBlockEntity otherBE) {
                     if (otherBE.connections.stream().anyMatch(c -> c.absoluteFrom(other).equals(this.getBlockPos()))) {
-                        if (this.awaitedOffsets.remove(conn.relativeOffset())) {
-                            this.setChanged();
-                        }
+                        joined |= this.awaitedOffsets.remove(conn.relativeOffset());
                         continue;
                     }
                 } else if (this.peerWaitTicks < PEER_WAIT_LIMIT && this.awaitedOffsets.contains(conn.relativeOffset())) {
@@ -99,6 +98,10 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             }
             for (final BlockPos other : invalidPeers) {
                 this.detachConnection(other);
+            }
+            if (joined) {
+                this.registerStructureShapes();
+                this.notifyModelChange();
             }
             this.removeIfEmpty();
         }
@@ -117,20 +120,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             return;
         }
         if (!this.level.isClientSide()) {
-            final StrutModelType modelType = this.getBlockState().getBlock() instanceof final StrutBlock block ? block.getModelType() : DEFAULT_MODEL_TYPE;
-            final boolean shouldRegisterShapes = this.shouldRegisterStructureShapes();
-            for (final GirderConnectionNode data : this.connections) {
-                if (shouldRegisterShapes && this.registeredConnections.add(data)) {
-                    GirderStrutStructureShapes.registerConnection(
-                            this.level,
-                            this.getBlockPos(),
-                            this.getAttachmentDirection(),
-                            data.absoluteFrom(this.getBlockPos()),
-                            data.peerFacing(),
-                            modelType
-                    );
-                }
-            }
+            this.registerStructureShapes();
             this.tryResolveLegacyConnections();
         } else {
             this.syncStructureShapes();
@@ -419,6 +409,10 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         return this.getBlockState().getBlock() instanceof final StrutBlock block ? block.getModelType() : DEFAULT_MODEL_TYPE;
     }
 
+    public boolean isAwaited(final BlockPos relativeOffset) {
+        return this.awaitedOffsets.contains(relativeOffset);
+    }
+
     private boolean shouldRegisterStructureShapes() {
         return !(this.getBlockState().getBlock() instanceof final StrutBlock block && block.getCableRenderInfo() != null);
     }
@@ -437,27 +431,32 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             return;
         }
 
-        final StrutModelType modelType = this.getModelType();
-        final Direction attachmentDirection = this.getAttachmentDirection();
+        this.registerStructureShapes();
         final BlockPos pos = this.getBlockPos();
-        for (final GirderConnectionNode data : this.connections) {
-            if (this.registeredConnections.add(data)) {
-                GirderStrutStructureShapes.registerConnection(
-                        this.level,
-                        pos,
-                        attachmentDirection,
-                        data.absoluteFrom(pos),
-                        data.peerFacing(),
-                        modelType
-                );
-            }
-        }
         for (final Iterator<GirderConnectionNode> iterator = this.registeredConnections.iterator(); iterator.hasNext(); ) {
             final GirderConnectionNode data = iterator.next();
-            if (!this.connections.contains(data)) {
+            if (!this.connections.contains(data) || this.isAwaited(data.relativeOffset())) {
                 GirderStrutStructureShapes.unregisterConnection(this.level, pos, data.absoluteFrom(pos));
                 iterator.remove();
             }
+        }
+    }
+
+    private void registerStructureShapes() {
+        if (this.level == null || !this.shouldRegisterStructureShapes()) {
+            return;
+        }
+        final BlockPos pos = this.getBlockPos();
+        for (final GirderConnectionNode data : this.connections) {
+            if (this.isAwaited(data.relativeOffset()) || !this.registeredConnections.add(data)) continue;
+            GirderStrutStructureShapes.registerConnection(
+                    this.level,
+                    pos,
+                    this.getAttachmentDirection(),
+                    data.absoluteFrom(pos),
+                    data.peerFacing(),
+                    this.getModelType()
+            );
         }
     }
 

@@ -84,6 +84,7 @@ public class StrutInteractionHandler {
             final StrutModelType modelType = be.getModelType();
             final CableStrutInfo cableRenderInfo = block.getCableRenderInfo();
             for (final GirderConnectionNode conn : be.getConnectionsCopy()) {
+                if (be.isAwaited(conn.relativeOffset())) continue;
                 final BlockPos other = conn.absoluteFrom(pos);
                 final BlockyStrutLineGeometry geom = new BlockyStrutLineGeometry(
                         pos, be.getAttachmentDirection(),
