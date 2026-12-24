@@ -86,11 +86,13 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
                 final BlockPos other = conn.absoluteFrom(this.getBlockPos());
                 if (!this.level.isLoaded(other)) continue;
                 if (this.level.getBlockEntity(other) instanceof final StrutBlockEntity otherBE) {
-                    this.awaitedOffsets.remove(conn.relativeOffset());
                     if (otherBE.connections.stream().anyMatch(c -> c.absoluteFrom(other).equals(this.getBlockPos()))) {
+                        if (this.awaitedOffsets.remove(conn.relativeOffset())) {
+                            this.setChanged();
+                        }
                         continue;
                     }
-                } else if (this.awaitedOffsets.contains(conn.relativeOffset())) {
+                } else if (this.peerWaitTicks < PEER_WAIT_LIMIT && this.awaitedOffsets.contains(conn.relativeOffset())) {
                     continue;
                 }
                 invalidPeers.add(other);
@@ -105,9 +107,6 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
     private void tickPeerWait() {
         if (this.awaitedOffsets.isEmpty()) return;
         this.peerWaitTicks++;
-        if (this.peerWaitTicks >= PEER_WAIT_LIMIT) {
-            this.awaitedOffsets.clear();
-        }
         if (this.peerWaitTicks % PEER_CHECK_INTERVAL == 0) {
             this.checkNextTick = true;
         }
@@ -315,14 +314,25 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
             ct.putInt("Y", unresolvedOffset.getY());
             ct.putInt("Z", unresolvedOffset.getZ());
         }
-        if (!this.tensionedOffsets.isEmpty()) {
-            final ValueOutput.ValueOutputList tensionList = output.childrenList("TensionedConnections");
-            for (final BlockPos offset : this.tensionedOffsets) {
-                final ValueOutput ct = tensionList.addChild();
-                ct.putInt("X", offset.getX());
-                ct.putInt("Y", offset.getY());
-                ct.putInt("Z", offset.getZ());
-            }
+        saveOffsets(output, "TensionedConnections", this.tensionedOffsets);
+        saveOffsets(output, "AwaitedConnections", this.awaitedOffsets);
+    }
+
+    private static void saveOffsets(final ValueOutput output, final String key, final Set<BlockPos> offsets) {
+        if (offsets.isEmpty()) return;
+        final ValueOutput.ValueOutputList list = output.childrenList(key);
+        for (final BlockPos offset : offsets) {
+            final ValueOutput ct = list.addChild();
+            ct.putInt("X", offset.getX());
+            ct.putInt("Y", offset.getY());
+            ct.putInt("Z", offset.getZ());
+        }
+    }
+
+    private static void loadOffsets(final ValueInput input, final String key, final Set<BlockPos> offsets) {
+        offsets.clear();
+        for (final ValueInput ct : input.childrenListOrEmpty(key)) {
+            offsets.add(new BlockPos(ct.getIntOr("X", 0), ct.getIntOr("Y", 0), ct.getIntOr("Z", 0)));
         }
     }
 
@@ -343,15 +353,12 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
                 this.unresolvedLegacyConnections.add(offset);
             }
         }
-        this.tensionedOffsets.clear();
-        for (final ValueInput ct : input.childrenListOrEmpty("TensionedConnections")) {
-            this.tensionedOffsets.add(new BlockPos(ct.getIntOr("X", 0), ct.getIntOr("Y", 0), ct.getIntOr("Z", 0)));
-        }
+        loadOffsets(input, "TensionedConnections", this.tensionedOffsets);
+        loadOffsets(input, "AwaitedConnections", this.awaitedOffsets);
         this.connectionQuadCache = null;
-        this.awaitedOffsets.clear();
+        this.peerWaitTicks = 0;
         if (this.level != null && !this.level.isClientSide()) {
             this.connections.forEach(conn -> this.awaitedOffsets.add(conn.relativeOffset()));
-            this.peerWaitTicks = 0;
         }
         if (this.level != null && this.level.isClientSide()) {
             this.syncStructureShapes();
