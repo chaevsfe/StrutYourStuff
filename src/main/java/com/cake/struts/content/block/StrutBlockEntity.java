@@ -160,18 +160,11 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
 
     public void addConnection(final BlockPos other, final Direction otherFacing) {
         final GirderConnectionNode data = GirderConnectionNode.fromAbsolute(this.getBlockPos(), other, otherFacing);
-        if (!other.equals(this.getBlockPos()) && this.connections.add(data)) {
-            if (this.level != null && !this.level.isClientSide() && this.shouldRegisterStructureShapes() && this.registeredConnections.add(
-                    data)) {
-                final StrutModelType modelType = this.getBlockState().getBlock() instanceof final StrutBlock block ? block.getModelType() : DEFAULT_MODEL_TYPE;
-                GirderStrutStructureShapes.registerConnection(
-                        this.level,
-                        this.getBlockPos(),
-                        this.getAttachmentDirection(),
-                        other,
-                        otherFacing,
-                        modelType
-                );
+        if (!other.equals(this.getBlockPos()) && !this.connections.contains(data)) {
+            this.detachConnection(other);
+            this.connections.add(data);
+            if (this.level != null && !this.level.isClientSide()) {
+                this.registerStructureShapes();
             }
             this.notifyModelChange();
         }
