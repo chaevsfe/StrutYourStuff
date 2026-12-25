@@ -26,6 +26,8 @@ public class CableStrutModelManipulator {
 
     private static final double MIN_CABLE_STEP = 0.1;
     private static final double RENDER_START_EXTENSION = 0.0;
+    private static final double ANCHOR_HALF_WIDTH = 0.5;
+    private static final Vector3f NO_CLIPPING = new Vector3f();
 
     static @NotNull List<StrutQuad> bake(final StrutModelBuilder.GirderConnection connection,
                                          final StrutSegmentMesh mesh,
@@ -86,8 +88,9 @@ public class CableStrutModelManipulator {
 
             final float textureOffset = (float) (textureDistance - Math.floor(textureDistance));
             final List<StrutMeshQuad> quads = mesh.forLength(length, textureOffset);
+            final Vector3f clipNormal = isOverAnchor(segment, start, planeNormal) ? planeNormal : NO_CLIPPING;
             for (final StrutMeshQuad quad : quads) {
-                quad.transformAndEmit(pose, normalMatrix, planePoint, planeNormal, capAccumulator, bakedQuads);
+                quad.transformAndEmit(pose, normalMatrix, planePoint, clipNormal, capAccumulator, bakedQuads);
             }
             textureDistance += length;
         }
@@ -126,6 +129,12 @@ public class CableStrutModelManipulator {
         }
         points.add(sagPoint(start, delta, tMax, sagDistance));
         return points;
+    }
+
+    private static boolean isOverAnchor(final CableSegment segment, final Vec3 anchor, final Vector3f planeNormal) {
+        final Vec3 normal = new Vec3(planeNormal);
+        final Vec3 offset = segment.start().subtract(anchor);
+        return offset.subtract(normal.scale(offset.dot(normal))).lengthSqr() < ANCHOR_HALF_WIDTH * ANCHOR_HALF_WIDTH;
     }
 
     private static @NotNull List<CableSegment> buildSegments(final List<Vec3> points) {
