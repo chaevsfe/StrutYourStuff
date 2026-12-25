@@ -6,6 +6,7 @@ import com.cake.struts.content.connection.GirderConnectionNode;
 import com.cake.struts.content.structure.ConnectionKey;
 import com.cake.struts.content.structure.GirderStrutStructureShapes;
 import com.cake.struts.registry.StrutItemTags;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
@@ -22,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 public class StrutBreakerHelper {
-    private static final double MAX_BREAK_DISTANCE_SQ = 64 * 64;
+    private static final double BREAK_DISTANCE_MARGIN = 4.0;
 
     public static void breakStrut(final @NotNull Player player, final @NotNull ConnectionKey target) {
         if (!(player.level() instanceof final ServerLevel level)) return;
@@ -38,8 +39,10 @@ public class StrutBreakerHelper {
 
         final Vec3 centerA = Vec3.atCenterOf(a);
         final Vec3 centerB = Vec3.atCenterOf(b);
-        if (distanceToSegmentSq(player.getEyePosition(), centerA, centerB) > MAX_BREAK_DISTANCE_SQ) return;
+        final double maxDistance = player.blockInteractionRange() + BREAK_DISTANCE_MARGIN;
+        if (distanceToSegmentSq(player.getEyePosition(), centerA, centerB) > maxDistance * maxDistance) return;
         if (!level.mayInteract(player, a) || !level.mayInteract(player, b)) return;
+        if (!mayBreakAnchor(level, player, a, strutA) || !mayBreakAnchor(level, player, b, strutB)) return;
 
         final Set<BlockPos> anchorsToRemove = new LinkedHashSet<>();
         if (strutA.connectionCount() <= 1) {
@@ -63,6 +66,18 @@ public class StrutBreakerHelper {
             if (toInventory && player.addItem(stack)) continue;
             Block.popResource(level, dropPos, stack);
         }
+    }
+
+    private static boolean mayBreakAnchor(final @NotNull ServerLevel level,
+                                          final @NotNull Player player,
+                                          final @NotNull BlockPos anchorPos,
+                                          final @NotNull StrutBlockEntity strut) {
+        final BlockState state = level.getBlockState(anchorPos);
+        if (PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, anchorPos, state, strut)) {
+            return true;
+        }
+        PlayerBlockBreakEvents.CANCELED.invoker().onBlockBreakCanceled(level, player, anchorPos, state, strut);
+        return false;
     }
 
     private static boolean isConnectedTo(final @NotNull StrutBlockEntity strut,
