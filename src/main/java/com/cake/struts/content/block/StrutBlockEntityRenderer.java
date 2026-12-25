@@ -5,9 +5,12 @@ import com.cake.struts.content.DiffuseHelper;
 import com.cake.struts.content.StrutModelBuilder;
 import com.cake.struts.content.StrutModelManipulator;
 import com.cake.struts.content.geometry.StrutVertex;
+import com.cake.struts.content.mesh.StrutConnectionMesh;
 import com.cake.struts.content.mesh.StrutQuad;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.zurrtum.create.client.flywheel.lib.util.ShadersModHelper;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -41,9 +44,10 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
                                    final @NotNull Vec3 cameraPos,
                                    final ModelFeatureRenderer.CrumblingOverlay crumblingOverlay) {
         BlockEntityRenderer.super.extractRenderState(blockEntity, state, partialTick, cameraPos, crumblingOverlay);
-        state.quads = null;
+        state.mesh = null;
         state.renderType = null;
         state.lighter = null;
+        state.culled = false;
         state.constantAmbientLight = false;
 
         final Level level = blockEntity.getLevel();
@@ -54,23 +58,24 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
             return;
         }
         final int meshGeneration = StrutModelManipulator.getMeshGeneration();
-        if (blockEntity.connectionQuadCache == null || blockEntity.connectionQuadGeneration != meshGeneration) {
-            blockEntity.connectionQuadCache = StrutModelBuilder.buildConnectionQuads(
+        if (blockEntity.connectionMesh == null || blockEntity.connectionMeshGeneration != meshGeneration) {
+            blockEntity.connectionMesh = new StrutConnectionMesh(StrutModelBuilder.buildConnectionQuads(
                     level,
                     blockEntity.getBlockPos(),
                     blockEntity.getBlockState(),
                     blockEntity,
                     strutBlock.getModelType()
-            );
-            blockEntity.connectionQuadGeneration = meshGeneration;
+            ), blockEntity.getBlockPos());
+            blockEntity.connectionMeshGeneration = meshGeneration;
         }
-        if (blockEntity.connectionQuadCache.isEmpty()) {
+        if (blockEntity.connectionMesh.quads().isEmpty()) {
             return;
         }
-        state.quads = blockEntity.connectionQuadCache;
+        state.mesh = blockEntity.connectionMesh;
         state.renderType = strutBlock.getModelType().getRenderType();
         state.lighter = blockEntity.createLighter();
         state.constantAmbientLight = level.dimensionType().hasCeiling();
+        state.culled = level == Minecraft.getInstance().level && !ShadersModHelper.isRenderingShadowPass();
     }
 
     @Override
@@ -78,15 +83,20 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
                        final @NotNull PoseStack poseStack,
                        final @NotNull SubmitNodeCollector collector,
                        final @NotNull CameraRenderState cameraRenderState) {
-        final List<StrutQuad> quads = state.quads;
+        final StrutConnectionMesh mesh = state.mesh;
         final RenderType renderType = state.renderType;
         final Function<Vector3f, Integer> lighter = state.lighter;
-        if (quads == null || quads.isEmpty() || renderType == null || lighter == null) {
+        if (mesh == null || renderType == null || lighter == null) {
             return;
         }
+        if (state.culled && cameraRenderState.initialized && !cameraRenderState.cullFrustum.isVisible(mesh.bounds())) {
+            return;
+        }
+        final List<StrutQuad> quads = mesh.quads();
+        final int[] light = mesh.light(lighter);
         final boolean constantAmbientLight = state.constantAmbientLight;
         collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) ->
-                draw(pose, consumer, quads, lighter, constantAmbientLight));
+                draw(pose, consumer, quads, light, constantAmbientLight));
     }
 
     @Override
@@ -107,15 +117,18 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
     private static void draw(final PoseStack.Pose pose,
                              final VertexConsumer consumer,
                              final List<StrutQuad> quads,
-                             final Function<Vector3f, Integer> lighter,
+                             final int[] light,
                              final boolean constantAmbientLight) {
         final Matrix4f matrix = pose.pose();
+        final Vector3f faceNormal = new Vector3f();
+        final Vector3f world = new Vector3f();
+        int corner = 0;
         for (final StrutQuad quad : quads) {
-            final Vector3f faceNormal = pose.transformNormal(
+            pose.transformNormal(
                     quad.direction().getStepX(),
                     quad.direction().getStepY(),
                     quad.direction().getStepZ(),
-                    new Vector3f()
+                    faceNormal
             );
             final float diffuse = quad.shade()
                     ? DiffuseHelper.calculateWorldSpaceDiffuse(faceNormal, constantAmbientLight)
@@ -128,22 +141,21 @@ public class StrutBlockEntityRenderer implements BlockEntityRenderer<StrutBlockE
                 final int green = (int) (((color >> 8) & 0xFF) * diffuse);
                 final int blue = (int) ((color & 0xFF) * diffuse);
 
-                final Vector3f local = new Vector3f(vertex.position());
-                final int light = lighter.apply(new Vector3f(local));
-                final Vector3f world = matrix.transformPosition(local, new Vector3f());
+                matrix.transformPosition(vertex.position(), world);
                 consumer.addVertex(world.x(), world.y(), world.z())
                         .setColor(ARGB.color(alpha, red, green, blue))
                         .setUv(vertex.u(), vertex.v())
-                        .setLight(light)
+                        .setLight(light[corner++])
                         .setNormal(faceNormal.x(), faceNormal.y(), faceNormal.z());
             }
         }
     }
 
     public static class StrutRenderState extends net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState {
-        public List<StrutQuad> quads;
+        public StrutConnectionMesh mesh;
         public RenderType renderType;
         public Function<Vector3f, Integer> lighter;
         public boolean constantAmbientLight;
+        public boolean culled;
     }
 }
