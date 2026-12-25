@@ -92,6 +92,9 @@ public class GirderStrutStructureShapes {
 
         final FluidState fluidState = level.getFluidState(pos);
         final boolean waterlogged = fluidState.getType() == Fluids.WATER;
+        if (fluidState.isSource() && !waterlogged) {
+            return false;
+        }
         BlockState structureState = StrutBlocks.GIRDER_STRUT_STRUCTURE.defaultBlockState();
         if (structureState.hasProperty(BlockStateProperties.WATERLOGGED)) {
             structureState = structureState.setValue(BlockStateProperties.WATERLOGGED, waterlogged);
