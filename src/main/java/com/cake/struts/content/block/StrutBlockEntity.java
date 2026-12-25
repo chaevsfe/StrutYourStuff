@@ -7,7 +7,7 @@ import com.cake.struts.content.connection.GirderConnectionNode;
 import com.cake.struts.content.structure.GirderStrutStructureShapes;
 import com.zurrtum.create.api.contraption.transformable.TransformableBlockEntity;
 import com.zurrtum.create.content.contraptions.StructureTransform;
-import com.cake.struts.content.mesh.StrutQuad;
+import com.cake.struts.content.mesh.StrutConnectionMesh;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -58,8 +58,8 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
     private final Set<BlockPos> unresolvedLegacyConnections = new HashSet<>();
     private final Set<BlockPos> tensionedOffsets = new HashSet<>();
     private final Set<BlockPos> awaitedOffsets = new HashSet<>();
-    public List<StrutQuad> connectionQuadCache;
-    public int connectionQuadGeneration;
+    public StrutConnectionMesh connectionMesh;
+    public int connectionMeshGeneration;
 
     protected boolean checkNextTick = true;
     private boolean loaded;
@@ -155,7 +155,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
                 }
             }
         }
-        this.connectionQuadCache = null;
+        this.connectionMesh = null;
     }
 
     public void addConnection(final BlockPos other, final Direction otherFacing) {
@@ -265,7 +265,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
     }
 
     private void notifyModelChange() {
-        this.connectionQuadCache = null;
+        this.connectionMesh = null;
         this.setChanged();
         if (this.level != null) {
             this.level.sendBlockUpdated(
@@ -338,7 +338,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         }
         loadOffsets(input, "TensionedConnections", this.tensionedOffsets);
         loadOffsets(input, "AwaitedConnections", this.awaitedOffsets);
-        this.connectionQuadCache = null;
+        this.connectionMesh = null;
         this.peerWaitTicks = 0;
         if (this.level != null && !this.level.isClientSide()) {
             this.connections.forEach(conn -> this.awaitedOffsets.add(conn.relativeOffset()));
@@ -486,7 +486,7 @@ public class StrutBlockEntity extends BlockEntity implements IAntiClippedShadowL
         this.tensionedOffsets.clear();
         this.tensionedOffsets.addAll(transformedTension);
         this.awaitedOffsets.clear();
-        this.connectionQuadCache = null;
+        this.connectionMesh = null;
     }
 
     public void recheckNextTick(final BlockPos removedPeer) {
